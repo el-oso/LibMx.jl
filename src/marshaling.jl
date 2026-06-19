@@ -996,6 +996,30 @@ function store_result(plhs::Ptr{MxArray}, k::Int, v::String)
     return
 end
 
+# Sparse outputs need nzmax = nnz at *creation* time: the marshaler `create` makes an
+# nzmax-0 mxArray (it has only the dims), and `store!` writes nnz entries — so the
+# array must be created with the right capacity here, not via the generic create.
+function store_result(plhs::Ptr{MxArray}, k::Int, v::SparseMatrixCSC{Float64, Int})
+    pa = mx_create_sparse(Csize_t(size(v, 1)), Csize_t(size(v, 2)), Csize_t(nnz(v)), mxREAL)
+    store!(SparseFloat64Marshaler(), pa, v)
+    unsafe_store!(plhs, pa, k)
+    return
+end
+
+function store_result(plhs::Ptr{MxArray}, k::Int, v::SparseMatrixCSC{ComplexF64, Int})
+    pa = mx_create_sparse(Csize_t(size(v, 1)), Csize_t(size(v, 2)), Csize_t(nnz(v)), mxCOMPLEX)
+    store!(SparseComplexF64Marshaler(), pa, v)
+    unsafe_store!(plhs, pa, k)
+    return
+end
+
+function store_result(plhs::Ptr{MxArray}, k::Int, v::SparseMatrixCSC{Bool, Int})
+    pa = mx_create_sparse_logical(Csize_t(size(v, 1)), Csize_t(size(v, 2)), Csize_t(nnz(v)))
+    store!(SparseLogicalMarshaler(), pa, v)
+    unsafe_store!(plhs, pa, k)
+    return
+end
+
 # Matrix{String} → MATLAB string array. Concrete Matrix{String} so this is strictly
 # more specific than the generic store_result and does NOT capture Vector{String}
 # (which stays the cell-of-char path). Build an M×N cell of char, then let MATLAB's

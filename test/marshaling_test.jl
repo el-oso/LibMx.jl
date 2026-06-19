@@ -334,3 +334,14 @@ end
     end
     @test live() == base
 end
+
+@testitem "store_result creates sparse with correct nzmax (round-trip)" tags = [:matlab] begin
+    using LibMx, SparseArrays, Test
+    for v in (sparse([1.0 0.0; 0.0 2.0]), sparse([true false; false true]))
+        buf = LibMx.MxArray[C_NULL]
+        GC.@preserve buf v LibMx.store_result(pointer(buf), 1, v)
+        m = LibMx.marshaler_for(typeof(v))
+        @test LibMx.load(m, buf[1]) == v
+        LibMx.mx_destroy_array(buf[1])
+    end
+end
