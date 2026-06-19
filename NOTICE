@@ -1,0 +1,28 @@
+NOTICE
+======
+
+Provenance
+----------
+This project interoperates with MATLAB(R) MEX files by way of an independent,
+clean-room implementation of the publicly documented MATLAB C Matrix API (the
+`mx*` and `mex*` functions and the `mxArray` type), derived solely from
+MathWorks' public API documentation. It contains:
+
+  * NO MathWorks header files (e.g. mex.h, matrix.h),
+  * NO MathWorks source code, and
+  * NO MathWorks binaries or libraries.
+
+All function prototypes are declared independently. The purpose is
+interoperability, not the reproduction of MATLAB or any of its components.
+
+LibMx.jl provides the Julia FFI wrappers (`ccall`, no headers) and the
+per-type marshalers for this API, together with a from-scratch C implementation
+of the Matrix API (`test/matlab/libmx_stub`) used to exercise the marshalers
+without a MATLAB installation.
+
+Trademarks
+----------
+MATLAB and MEX are trademarks of The MathWorks, Inc. This project is not
+affiliated with, sponsored by, or endorsed by The MathWorks, Inc. The
+trademarks are used here only descriptively, to identify the interface with
+which this software interoperates.
