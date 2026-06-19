@@ -18,12 +18,15 @@ include("types.jl")
 include("api.jl")
 include("marshaling.jl")
 include("contracts.jl")
+include("host.jl")
 
 # The full FFI + marshaling surface, so a dependent's `using LibMx` resolves every
 # `LibMx.X` (Mexicah's generated MEX code and extensions reference the mx*/marshaler
 # names directly). `_mex_report_error` is the one underscore name dependents need;
 # import it explicitly where required.
 export
+    libmxhost_source,
+    build_libmxhost,
     AbstractMexExportable,
     AbstractMexMarshaler,
     BoolMarshaler,

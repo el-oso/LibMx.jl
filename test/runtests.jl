@@ -3,13 +3,12 @@ using Libdl
 using LibMx
 using ReTestItems
 
-# On Linux, preload the libmx stub so :matlab-tagged marshaler tests run without a
-# real MATLAB. With RTLD_GLOBAL the bare ccall(:mxGetScalar, ...) resolves to it.
+# On Linux, build + preload the canonical libmx host (cruntime/libmxhost.c) so
+# :matlab-tagged marshaler tests run without a real MATLAB. With RTLD_GLOBAL the bare
+# ccall(:mxGetScalar, ...) resolves to it.
 if Sys.islinux()
-    stub = joinpath(@__DIR__, "matlab", "libmx_stub", "libmx_stub.so")
-    if isfile(stub)
-        dlopen(stub, RTLD_GLOBAL | RTLD_NOW)
-    end
+    host = LibMx.build_libmxhost(joinpath(@__DIR__, "libmxhost.so"))
+    dlopen(host, RTLD_GLOBAL | RTLD_NOW)
 end
 
 const MATLAB_AVAILABLE = try
