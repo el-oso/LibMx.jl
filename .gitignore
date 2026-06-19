@@ -1,0 +1,7 @@
+# Built native artifacts (the libmx stub is compiled by CI / locally).
+*.so
+*.dylib
+*.dll
+*.o
+/Manifest.toml
+/test/Manifest.toml
