@@ -752,25 +752,32 @@ end
     stmts = Any[:(tup = v::$T)]
     for i in 1:fieldcount(T)
         FT = fieldtype(T, i)
-        FM = typeof(marshaler_for(FT))
-        push!(
-            stmts,
-            quote
-                let fv = getfield(tup, $i)
-                    fdims = fv isa AbstractArray ? size(fv) : ()
-                    fpa = create($FM(), fdims)
-                    # Guard fpa until mx_set_cell! transfers ownership to the cell.
-                    attached = false
-                    try
-                        store!($FM(), fpa, fv)
-                        mx_set_cell!(pa, Csize_t($(i - 1)), fpa)
-                        attached = true
-                    finally
-                        attached || mx_destroy_array(fpa)
+        if FT === String
+            # String is asymmetric: create/store! are placeholders (output goes via
+            # the store_result override), so a nested String must be created directly
+            # with mx_create_string — same as StructMarshaler/StructArrayMarshaler.
+            push!(stmts, :(mx_set_cell!(pa, Csize_t($(i - 1)), mx_create_string(getfield(tup, $i)))))
+        else
+            FM = typeof(marshaler_for(FT))
+            push!(
+                stmts,
+                quote
+                    let fv = getfield(tup, $i)
+                        fdims = fv isa AbstractArray ? size(fv) : ()
+                        fpa = create($FM(), fdims)
+                        # Guard fpa until mx_set_cell! transfers ownership to the cell.
+                        attached = false
+                        try
+                            store!($FM(), fpa, fv)
+                            mx_set_cell!(pa, Csize_t($(i - 1)), fpa)
+                            attached = true
+                        finally
+                            attached || mx_destroy_array(fpa)
+                        end
                     end
-                end
-            end,
-        )
+                end,
+            )
+        end
     end
     push!(stmts, :(return nothing))
     return Expr(:block, stmts...)

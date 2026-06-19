@@ -345,3 +345,14 @@ end
         LibMx.mx_destroy_array(buf[1])
     end
 end
+
+@testitem "cell with a nested String element round-trips (not empty)" tags = [:matlab] begin
+    using LibMx, Test
+    for v in ((1.0, "hi", Int32(2)), ("a", ("b", 3.0)))
+        buf = LibMx.MxArray[C_NULL]
+        GC.@preserve buf v LibMx.store_result(pointer(buf), 1, v)
+        m = LibMx.marshaler_for(typeof(v))
+        @test LibMx.load(m, buf[1]) == v
+        LibMx.mx_destroy_array(buf[1])
+    end
+end
