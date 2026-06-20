@@ -15,18 +15,23 @@ Absolute path to the canonical `libmxhost.c` source shipped with LibMx.
 libmxhost_source()::String = joinpath(pkgdir(@__MODULE__), "cruntime", "libmxhost.c")
 
 """
-    build_libmxhost(out; cc=auto) -> out
+    build_libmxhost(out; cc=auto, soname=nothing) -> out
 
 Compile [`libmxhost_source`](@ref) into the shared library at `out` (`cc -shared`).
+Pass `soname` (e.g. `"libmx.so"`) to set the ELF `DT_SONAME`, so a later `dlopen`'d MEX
+whose `DT_NEEDED` names that library is satisfied by this already-loaded host (how Unmex
+loads real MATLAB-compiled MEX). Linux/`ld` only.
 """
 function build_libmxhost(
         out::String;
         cc::Union{String, Nothing} = something(
             Sys.which("cc"), Sys.which("gcc"), Sys.which("clang"), Some(nothing),
         ),
+        soname::Union{String, Nothing} = nothing,
     )::String
     cc === nothing && error("LibMx: no C compiler (cc/gcc/clang) found on PATH")
     mkpath(dirname(out))
-    run(`$cc -O2 -shared -fPIC -o $out $(libmxhost_source())`)
+    sonameflag = soname === nothing ? `` : `-Wl,-soname,$soname`
+    run(`$cc -O2 -shared -fPIC $sonameflag -o $out $(libmxhost_source())`)
     return out
 end
