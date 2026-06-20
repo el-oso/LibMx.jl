@@ -449,6 +449,43 @@ function mx_class_id(::DenseArrayMarshaler{T, N})::Cint where {T, N}
     return _mx_class_for(T)
 end
 
+# ── SPIKE: FixedSizeArray dense marshaler (FixedSizeMatrix{T} ↔ mxArray) ──────
+# Same shape as DenseArrayMarshaler, but load returns a zero-copy FixedSizeArray over
+# the MEX buffer (unsafe_wrap(Memory) + the adopting new_fixed_size_array — no copy in).
+struct FixedDenseMarshaler{T, N} end
+
+function load(::FixedDenseMarshaler{T, N}, pa::MxArray)::FixedSizeArrays.FixedSizeArray{T, N, Memory{T}} where {T, N}
+    ptr = Ptr{T}(mx_get_data(pa))
+    dims = _load_dims(pa, Val(N))
+    mem = FixedSizeArrays.unsafe_wrap(Memory{T}, ptr, (prod(dims),))
+    return FixedSizeArrays.new_fixed_size_array(mem, dims)
+end
+
+function store!(::FixedDenseMarshaler{T, N}, pa::MxArray, v::Any)::Cvoid where {T, N}
+    arr = v::FixedSizeArrays.FixedSizeArray{T, N}
+    ptr = Ptr{T}(mx_get_data(pa))
+    GC.@preserve arr unsafe_copyto!(ptr, pointer(arr), length(arr))
+    return
+end
+
+function create(::FixedDenseMarshaler{T, N}, dims::Tuple)::MxArray where {T, N}
+    cls = _mx_class_for(T)
+    if N == 1
+        return mx_create_numeric_matrix(Csize_t(dims[1]::Int), Csize_t(1), cls, mxREAL)
+    elseif N == 2
+        return mx_create_numeric_matrix(Csize_t(dims[1]::Int), Csize_t(dims[2]::Int), cls, mxREAL)
+    else
+        d = Csize_t[Csize_t(x) for x in dims]
+        GC.@preserve d begin
+            return mx_create_numeric_array(Csize_t(N), pointer(d), cls, mxREAL)
+        end
+    end
+end
+
+function mx_class_id(::FixedDenseMarshaler{T, N})::Cint where {T, N}
+    return _mx_class_for(T)
+end
+
 # ── Complex arrays (Matrix / N-D), split Pr/Pi like the Vector marshaler ──────
 
 struct ComplexArrayMarshaler{N} end
@@ -940,6 +977,16 @@ function marshaler_for(@nospecialize(T::Type))
         ET === String && ND == 2 && return StringArrayMarshaler()
         ET === Char && ND == 2 && return CharMatrixMarshaler()
         _is_user_struct(ET) && return StructArrayMarshaler{ET, ND}()
+    end
+    # SPIKE: dense FixedSizeArray (FixedSizeMatrix{Float64}, …) → FixedDenseMarshaler.
+    if T <: FixedSizeArrays.FixedSizeArray
+        ET = eltype(T)
+        ND = ndims(T)
+        if ET === Float64 || ET === Float32 ||
+                ET === Int8 || ET === Int16 || ET === Int32 || ET === Int64 ||
+                ET === UInt8 || ET === UInt16 || ET === UInt32 || ET === UInt64
+            return FixedDenseMarshaler{ET, ND}()
+        end
     end
     # A heterogeneous Julia Tuple → 1×N MATLAB cell array.
     T <: Tuple && fieldcount(T) >= 1 && return CellArrayMarshaler{T}()

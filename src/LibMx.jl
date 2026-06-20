@@ -13,6 +13,7 @@ Mexicah compiles generated MEX wrappers that call into it.
 module LibMx
 
 using SparseArrays: SparseMatrixCSC, nnz
+import FixedSizeArrays  # spike: FSA dense marshaler (FixedSizeArray ↔ mxArray)
 
 include("types.jl")
 include("api.jl")

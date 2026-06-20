@@ -4,6 +4,7 @@ authors = ["el_oso"]
 version = "0.1.0"
 
 [deps]
+FixedSizeArrays = "3821ddf9-e5b5-40d5-8e25-6813ab96b5e2"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 TypeContracts = "c7a3f1e2-84b5-4d69-9e0a-1f2b3c4d5e6f"
 
