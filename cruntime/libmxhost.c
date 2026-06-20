@@ -927,72 +927,318 @@ const char *mexFunctionName(void) { return "unmex_hosted_mex"; }
 void mexMakeArrayPersistent(mxArray pm) { (void)pm; }
 void mexMakeMemoryPersistent(void *ptr) { (void)ptr; }
 
-/* ── _730 large-array-API aliases ────────────────────────────────────────────
- * MATLAB-compiled MEX on 64-bit platforms import symbol names with a _730 suffix
- * (the "large-array API" introduced in MATLAB 7.3). Each alias is declared with the
- * same prototype as its bare counterpart; __attribute__((alias)) makes the linker
- * emit a second export pointing at the same code without duplicating it.
+/* ── IEEE special-value predicates (scalar doubles, like MATLAB's mxIsFinite etc.) ── */
+
+int mxIsFinite(double v) { return isfinite(v); }
+int mxIsInf(double v)    { return isinf(v);    }
+int mxIsNaN(double v)    { return isnan(v);    }
+
+/* ── Logical-scalar predicates ───────────────────────────────────────────── */
+
+int mxIsLogicalScalar(const mxArray pa) {
+    return pa && pa->classid == MX_LOGICAL_CLASS && pa->nelems == 1;
+}
+int mxIsLogicalScalarTrue(const mxArray pa) {
+    return mxIsLogicalScalar(pa) && ((unsigned char *)pa->pr)[0] != 0;
+}
+
+/* ── Typed data-pointer accessors (interleaved-complex / typed-data API) ─── */
+
+uint8_t  *mxGetUint8s(const mxArray pa)  { return (uint8_t  *)pa->pr; }
+uint32_t *mxGetUint32s(const mxArray pa) { return (uint32_t *)pa->pr; }
+uint64_t *mxGetUint64s(const mxArray pa) { return (uint64_t *)pa->pr; }
+int32_t  *mxGetInt32s(const mxArray pa)  { return (int32_t  *)pa->pr; }
+
+/* mxGetComplexSingles — part of the interleaved-complex API (R2018a+).
+ * The host stores split real/imag (pr/pi), so this returns only the real part and
+ * is NOT faithful for interleaved complex data; fine for linking and real-data MEX. */
+void *mxGetComplexSingles(const mxArray pa) { return (void *)pa->pr; }
+
+/* ── Versioned symbol aliases (_700 / _730 / _800) ──────────────────────────
+ * Real-world MATLAB-compiled MEX import versioned symbol names (e.g. mxGetPr_800,
+ * mxCreateDoubleMatrix_730). The corpus uses suffixes _700, _730, and _800; we alias
+ * every public mx* / mex* function to all three so dlopen with RTLD_NOW succeeds.
  *
- * GCC/Clang (the compilers used by the Unmex host build) support __attribute__((alias)).
- * The declaration order must come AFTER the definitions above. */
+ * __attribute__((alias("bare"))) requires the target to be defined in the same
+ * translation unit (it is) and the alias prototype to match exactly. The block must
+ * appear AFTER all definitions above. We use a single MX_VER macro to emit all three
+ * suffixes at once; this replaces the old _MX_ALIAS/_730-only block. */
 
-#define _MX_ALIAS(ret, name730, bare, params) \
-    ret name730 params __attribute__((alias(#bare)))
+#define MX_VER(ret, base, params) \
+    ret base##_700 params __attribute__((alias(#base))); \
+    ret base##_730 params __attribute__((alias(#base))); \
+    ret base##_800 params __attribute__((alias(#base)))
 
-/* Creation */
-_MX_ALIAS(mxArray, mxCreateNumericArray_730,        mxCreateNumericArray,
-          (size_t ndim, const size_t *dims, int classid, int complex_flag));
-_MX_ALIAS(mxArray, mxCreateNumericMatrix_730,       mxCreateNumericMatrix,
-          (size_t m, size_t n, int classid, int complex_flag));
-_MX_ALIAS(mxArray, mxCreateDoubleMatrix_730,        mxCreateDoubleMatrix,
-          (size_t m, size_t n, int complex_flag));
-_MX_ALIAS(mxArray, mxCreateLogicalArray_730,        mxCreateLogicalArray,
-          (size_t ndim, const size_t *dims));
-_MX_ALIAS(mxArray, mxCreateCellArray_730,           mxCreateCellArray,
-          (size_t ndim, const size_t *dims));
-_MX_ALIAS(mxArray, mxCreateCellMatrix_730,          mxCreateCellMatrix,
-          (size_t m, size_t n));
-_MX_ALIAS(mxArray, mxCreateStructArray_730,         mxCreateStructArray,
-          (size_t ndim, const size_t *dims, int nfields, const char **fieldnames));
-_MX_ALIAS(mxArray, mxCreateStructMatrix_730,        mxCreateStructMatrix,
-          (size_t m, size_t n, int nfields, const char **fieldnames));
-_MX_ALIAS(mxArray, mxCreateCharArray_730,           mxCreateCharArray,
-          (size_t ndim, const size_t *dims));
-_MX_ALIAS(mxArray, mxCreateSparse_730,              mxCreateSparse,
-          (size_t m, size_t n, size_t nzmax, int complex_flag));
-_MX_ALIAS(mxArray, mxCreateSparseLogicalMatrix_730, mxCreateSparseLogicalMatrix,
-          (size_t m, size_t n, size_t nzmax));
+/* ── Creation ── */
+MX_VER(mxArray, mxCreateDoubleMatrix,
+       (size_t m, size_t n, int complex_flag));
+MX_VER(mxArray, mxCreateDoubleScalar,
+       (double v));
+MX_VER(mxArray, mxCreateNumericMatrix,
+       (size_t m, size_t n, int classid, int complex_flag));
+MX_VER(mxArray, mxCreateNumericArray,
+       (size_t ndim, const size_t *dims, int classid, int complex_flag));
+MX_VER(mxArray, mxCreateLogicalMatrix,
+       (size_t m, size_t n));
+MX_VER(mxArray, mxCreateLogicalArray,
+       (size_t ndim, const size_t *dims));
+MX_VER(mxArray, mxCreateLogicalScalar,
+       (int val));
+MX_VER(mxArray, mxCreateSparse,
+       (size_t m, size_t n, size_t nzmax, int complex_flag));
+MX_VER(mxArray, mxCreateSparseLogicalMatrix,
+       (size_t m, size_t n, size_t nzmax));
+MX_VER(mxArray, mxCreateStructMatrix,
+       (size_t m, size_t n, int nfields, const char **fieldnames));
+MX_VER(mxArray, mxCreateStructArray,
+       (size_t ndim, const size_t *dims, int nfields, const char **fieldnames));
+MX_VER(mxArray, mxCreateCellMatrix,
+       (size_t m, size_t n));
+MX_VER(mxArray, mxCreateCellArray,
+       (size_t ndim, const size_t *dims));
+MX_VER(mxArray, mxCreateCharArray,
+       (size_t ndim, const size_t *dims));
+MX_VER(mxArray, mxCreateString,
+       (const char *str));
+MX_VER(mxArray, mxCreateCharMatrixFromStrings,
+       (size_t m, const char **strs));
+MX_VER(mxArray, mxCreateUninitNumericMatrix,
+       (size_t m, size_t n, int classid, int complex_flag));
+MX_VER(mxArray, mxCreateUninitNumericArray,
+       (size_t ndim, const size_t *dims, int classid, int complex_flag));
 
-/* Dimension accessors */
-_MX_ALIAS(const size_t *, mxGetDimensions_730,         mxGetDimensions,
-          (const mxArray pa));
-_MX_ALIAS(size_t,          mxGetNumberOfDimensions_730, mxGetNumberOfDimensions,
-          (const mxArray pa));
-_MX_ALIAS(int,             mxSetDimensions_730,         mxSetDimensions,
-          (mxArray pa, const size_t *dims, size_t ndim));
+/* ── Lifecycle ── */
+MX_VER(void,    mxDestroyArray,
+       (mxArray pa));
+MX_VER(mxArray, mxDuplicateArray,
+       (mxArray pa));
 
-/* Cell */
-_MX_ALIAS(mxArray, mxGetCell_730, mxGetCell,
-          (const mxArray pa, size_t index));
-_MX_ALIAS(void,    mxSetCell_730, mxSetCell,
-          (mxArray pa, size_t index, mxArray value));
+/* ── Dimension accessors ── */
+MX_VER(size_t,          mxGetM,
+       (const mxArray pa));
+MX_VER(size_t,          mxGetN,
+       (const mxArray pa));
+MX_VER(size_t,          mxGetNumberOfElements,
+       (const mxArray pa));
+MX_VER(size_t,          mxGetNumberOfDimensions,
+       (const mxArray pa));
+MX_VER(const size_t *, mxGetDimensions,
+       (const mxArray pa));
+MX_VER(int,             mxSetDimensions,
+       (mxArray pa, const size_t *dims, size_t ndim));
+MX_VER(void,            mxSetM,
+       (mxArray pa, size_t m));
+MX_VER(void,            mxSetN,
+       (mxArray pa, size_t n));
+MX_VER(size_t,          mxGetElementSize,
+       (const mxArray pa));
+MX_VER(size_t,          mxCalcSingleSubscript,
+       (const mxArray pa, size_t nsubs, const size_t *subs));
 
-/* Struct */
-_MX_ALIAS(mxArray, mxGetField_730,           mxGetField,
-          (const mxArray pa, size_t index, const char *fieldname));
-_MX_ALIAS(void,    mxSetField_730,           mxSetField,
-          (mxArray pa, size_t index, const char *fieldname, mxArray value));
-_MX_ALIAS(mxArray, mxGetFieldByNumber_730,   mxGetFieldByNumber,
-          (const mxArray pa, size_t index, int fieldnum));
-_MX_ALIAS(void,    mxSetFieldByNumber_730,   mxSetFieldByNumber,
-          (mxArray pa, size_t index, int fieldnum, mxArray value));
+/* ── Type queries ── */
+MX_VER(int,         mxGetClassID,
+       (const mxArray pa));
+MX_VER(int,         mxIsDouble,
+       (const mxArray pa));
+MX_VER(int,         mxIsSingle,
+       (const mxArray pa));
+MX_VER(int,         mxIsInt8,
+       (const mxArray pa));
+MX_VER(int,         mxIsInt16,
+       (const mxArray pa));
+MX_VER(int,         mxIsInt32,
+       (const mxArray pa));
+MX_VER(int,         mxIsInt64,
+       (const mxArray pa));
+MX_VER(int,         mxIsUint8,
+       (const mxArray pa));
+MX_VER(int,         mxIsUint16,
+       (const mxArray pa));
+MX_VER(int,         mxIsUint32,
+       (const mxArray pa));
+MX_VER(int,         mxIsUint64,
+       (const mxArray pa));
+MX_VER(int,         mxIsLogical,
+       (const mxArray pa));
+MX_VER(int,         mxIsComplex,
+       (const mxArray pa));
+MX_VER(int,         mxIsSparse,
+       (const mxArray pa));
+MX_VER(int,         mxIsNumeric,
+       (const mxArray pa));
+MX_VER(int,         mxIsStruct,
+       (const mxArray pa));
+MX_VER(int,         mxIsChar,
+       (const mxArray pa));
+MX_VER(int,         mxIsCell,
+       (const mxArray pa));
+MX_VER(int,         mxIsEmpty,
+       (const mxArray pa));
+MX_VER(int,         mxIsScalar,
+       (const mxArray pa));
+MX_VER(int,         mxIsClass,
+       (const mxArray pa, const char *classname));
+MX_VER(int,         mxIsFunctionHandle,
+       (const mxArray pa));
+MX_VER(int,         mxIsObject,
+       (const mxArray pa));
+MX_VER(int,         mxIsOpaque,
+       (const mxArray pa));
+MX_VER(int,         mxIsFinite,
+       (double v));
+MX_VER(int,         mxIsInf,
+       (double v));
+MX_VER(int,         mxIsNaN,
+       (double v));
+MX_VER(int,         mxIsLogicalScalar,
+       (const mxArray pa));
+MX_VER(int,         mxIsLogicalScalarTrue,
+       (const mxArray pa));
+MX_VER(const char *, mxGetClassName,
+       (const mxArray pa));
 
-/* Sparse */
-_MX_ALIAS(size_t,  mxGetNzmax_730,  mxGetNzmax,
-          (const mxArray pa));
-_MX_ALIAS(void,    mxSetNzmax_730,  mxSetNzmax,
-          (mxArray pa, size_t nzmax));
+/* ── Data accessors ── */
+MX_VER(double *,       mxGetPr,
+       (const mxArray pa));
+MX_VER(double *,       mxGetPi,
+       (const mxArray pa));
+MX_VER(double,         mxGetScalar,
+       (const mxArray pa));
+MX_VER(void *,         mxGetData,
+       (const mxArray pa));
+MX_VER(void *,         mxGetImagData,
+       (const mxArray pa));
+MX_VER(unsigned char *, mxGetLogicals,
+       (const mxArray pa));
+MX_VER(double *,       mxGetComplexDoubles,
+       (const mxArray pa));
+MX_VER(uint8_t *,      mxGetUint8s,
+       (const mxArray pa));
+MX_VER(uint32_t *,     mxGetUint32s,
+       (const mxArray pa));
+MX_VER(uint64_t *,     mxGetUint64s,
+       (const mxArray pa));
+MX_VER(int32_t *,      mxGetInt32s,
+       (const mxArray pa));
+MX_VER(void *,         mxGetComplexSingles,
+       (const mxArray pa));
+MX_VER(uint16_t *,     mxGetChars,
+       (mxArray pa));
+MX_VER(double,         mxGetInf,
+       (void));
+MX_VER(double,         mxGetNaN,
+       (void));
+MX_VER(double,         mxGetEps,
+       (void));
+MX_VER(void,           mxSetPr,
+       (mxArray pa, double *ptr));
+MX_VER(void,           mxSetPi,
+       (mxArray pa, double *ptr));
+MX_VER(void,           mxSetData,
+       (mxArray pa, void *ptr));
+MX_VER(void,           mxSetImagData,
+       (mxArray pa, void *ptr));
 
-/* Single-subscript */
-_MX_ALIAS(size_t,  mxCalcSingleSubscript_730, mxCalcSingleSubscript,
-          (const mxArray pa, size_t nsubs, const size_t *subs));
+/* ── String ── */
+MX_VER(int,    mxGetString,
+       (const mxArray pa, char *buf, size_t buflen));
+MX_VER(char *, mxArrayToString,
+       (const mxArray pa));
+MX_VER(char *, mxArrayToUTF8String,
+       (const mxArray pa));
+
+/* ── Sparse accessors ── */
+MX_VER(size_t,   mxGetNzmax,
+       (const mxArray pa));
+MX_VER(size_t *, mxGetIr,
+       (const mxArray pa));
+MX_VER(size_t *, mxGetJc,
+       (const mxArray pa));
+MX_VER(void,     mxSetNzmax,
+       (mxArray pa, size_t nzmax));
+MX_VER(void,     mxSetIr,
+       (mxArray pa, size_t *ptr));
+MX_VER(void,     mxSetJc,
+       (mxArray pa, size_t *ptr));
+
+/* ── Struct ── */
+MX_VER(int,         mxGetNumberOfFields,
+       (const mxArray pa));
+MX_VER(const char *, mxGetFieldNameByNumber,
+       (const mxArray pa, int n));
+MX_VER(int,         mxGetFieldNumber,
+       (const mxArray pa, const char *name));
+MX_VER(mxArray,     mxGetField,
+       (const mxArray pa, size_t index, const char *fieldname));
+MX_VER(void,        mxSetField,
+       (mxArray pa, size_t index, const char *fieldname, mxArray value));
+MX_VER(mxArray,     mxGetFieldByNumber,
+       (const mxArray pa, size_t index, int fieldnum));
+MX_VER(void,        mxSetFieldByNumber,
+       (mxArray pa, size_t index, int fieldnum, mxArray value));
+MX_VER(int,         mxAddField,
+       (mxArray pa, const char *fieldname));
+MX_VER(void,        mxRemoveField,
+       (mxArray pa, int fieldnum));
+MX_VER(int,         mxSetClassName,
+       (mxArray pa, const char *classname));
+
+/* ── Cell ── */
+MX_VER(mxArray, mxGetCell,
+       (const mxArray pa, size_t index));
+MX_VER(void,    mxSetCell,
+       (mxArray pa, size_t index, mxArray value));
+
+/* ── Memory management ── */
+MX_VER(void *, mxMalloc,
+       (size_t n));
+MX_VER(void *, mxCalloc,
+       (size_t n, size_t esz));
+MX_VER(void *, mxRealloc,
+       (void *ptr, size_t n));
+MX_VER(void,   mxFree,
+       (void *ptr));
+
+/* ── mex callbacks ── */
+MX_VER(int,         mexCallMATLAB,
+       (int nlhs, mxArray plhs[], int nrhs, mxArray prhs[], const char *fn));
+MX_VER(void,        mexErrMsgIdAndTxt,
+       (const char *id, const char *fmt, ...));
+MX_VER(void,        mexErrMsgTxt,
+       (const char *msg));
+MX_VER(int,         mexPrintf,
+       (const char *fmt, ...));
+MX_VER(int,         mexEvalString,
+       (const char *cmd));
+MX_VER(mxArray,     mexEvalStringWithTrap,
+       (const char *cmd));
+MX_VER(mxArray,     mexGetVariable,
+       (const char *ws, const char *name));
+MX_VER(mxArray,     mexGetVariablePtr,
+       (const char *ws, const char *name));
+MX_VER(int,         mexPutVariable,
+       (const char *ws, const char *name, const mxArray pm));
+MX_VER(mxArray,     mexCallMATLABWithTrap,
+       (int nlhs, mxArray plhs[], int nrhs, mxArray prhs[], const char *fn));
+MX_VER(mxArray,     mexGet,
+       (double h, const char *prop));
+MX_VER(int,         mexSet,
+       (double h, const char *prop, mxArray v));
+MX_VER(void,        mexWarnMsgIdAndTxt,
+       (const char *id, const char *fmt, ...));
+MX_VER(void,        mexWarnMsgTxt,
+       (const char *msg));
+MX_VER(void,        mexLock,
+       (void));
+MX_VER(void,        mexUnlock,
+       (void));
+MX_VER(int,         mexIsLocked,
+       (void));
+MX_VER(int,         mexAtExit,
+       (void (*fn)(void)));
+MX_VER(const char *, mexFunctionName,
+       (void));
+MX_VER(void,        mexMakeArrayPersistent,
+       (mxArray pm));
+MX_VER(void,        mexMakeMemoryPersistent,
+       (void *ptr));
