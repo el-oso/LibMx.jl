@@ -36,11 +36,32 @@ pkg> add https://github.com/el-oso/LibMx.jl
 ## Testing
 
 ```bash
-# build the libmx stub so the :matlab-tagged marshaler tests run without MATLAB
-cc -O2 -shared -fPIC -o test/matlab/libmx_stub/libmx_stub.so \
-   test/matlab/libmx_stub/libmx_stub.c
 julia --project=test test/runtests.jl
 ```
+
+`runtests.jl` builds and preloads the canonical libmx host (`cruntime/libmxhost.c`, via
+`LibMx.build_libmxhost`) so the `:matlab`-tagged marshaler tests run without MATLAB.
+
+## Design notes — evaluated alternatives
+
+**FixedSizeArrays.jl as the marshaling array type — evaluated and rejected (2026-06).**
+The `Array` ↔ `mxArray` marshaling deliberately stays on `Base.Array`. We evaluated
+switching the contract to [FixedSizeArrays.jl](https://github.com/JuliaArrays/FixedSizeArrays.jl)
+(motivation: a possibly smaller/cleaner `juliac --trim=safe` MEX, plus fixed-size semantics).
+Findings, gated then confirmed with a full `build_mex` prototype (preserved on the unmerged
+`spike/fsa` branches of LibMx and Mexicah):
+
+- **Zero-copy works** — a `FixedSizeArray` can view a foreign pointer without copying via
+  `unsafe_wrap(Memory{T}, ptr, dims)` + `FixedSizeArrays.new_fixed_size_array(mem, size)`.
+- **It trims clean**, but the trimmed MEX is **~3% *larger*** (the package + its 3 micro-deps
+  trim in), not smaller — a real `build_mex` of a Float64-matrix function was 2.063 MB (FSA)
+  vs 2.008 MB (Array).
+- **Runtime is at parity** (both are `Memory`-backed `DenseArray`s; the marshalers only
+  wrap+copy, never resize, so Array's growth machinery is never pulled in).
+
+So FixedSizeArrays is viable but buys no speed or size — only minor fixed-size semantics,
+which doesn't justify a dependency in this trim-critical core. **Do not re-propose without a
+new, measured reason.**
 
 ## License
 
