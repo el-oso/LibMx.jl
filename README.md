@@ -1,6 +1,7 @@
 # LibMx.jl
 
 [![Build Status](https://github.com/el-oso/LibMx.jl/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/el-oso/LibMx.jl/actions/workflows/CI.yml?query=branch%3Amaster)
+[![Coverage](https://coveralls.io/repos/github/el-oso/LibMx.jl/badge.svg?branch=master)](https://coveralls.io/github/el-oso/LibMx.jl?branch=master)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 The shared **mxArray FFI + marshaling core** for working with MATLAB `mxArray`s
